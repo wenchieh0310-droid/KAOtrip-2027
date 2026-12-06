@@ -1,0 +1,32 @@
+# 讓 Supabase 免費專案不要因為「7 天沒人用」被暫停
+# 每 3 天自動向資料庫發一次查詢（只讀取，不會改動任何行程資料）
+# 金鑰會自動從 config.js（或 index.html）裡讀取，不用另外填
+name: Supabase keep-alive
+
+on:
+  schedule:
+    - cron: "17 3 */3 * *"   # 每 3 天一次（台灣時間上午 11:17 左右）
+  workflow_dispatch:          # 也可以在 Actions 頁面手動按「Run workflow」測試
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Ping Supabase
+        run: |
+          URL="https://kpvrilobbevzytwffqra.supabase.co"
+          KEY=$(grep -ohE "sb_publishable_[A-Za-z0-9_-]+|eyJ[A-Za-z0-9._-]{20,}" config.js index.html 2>/dev/null | head -n 1)
+          if [ -z "$KEY" ]; then
+            echo "找不到金鑰：請確認 config.js 裡的 SUPABASE_KEY 有填"
+            exit 1
+          fi
+          CODE=$(curl -s -o /dev/null -w "%{http_code}" \
+            "$URL/rest/v1/trip_items?select=id&limit=1" \
+            -H "apikey: $KEY")
+          echo "Supabase 回應：$CODE"
+          if [ "$CODE" != "200" ]; then
+            echo "Supabase 沒有正常回應，可能已經被暫停，請到 Supabase 後台按 Restore"
+            exit 1
+          fi
